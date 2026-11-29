@@ -5,6 +5,7 @@
 .gitignore
 .vscodeignore
 .mcp.json
+CLAUDE.md
 .DS_Store
 *.vsix
 node_modules/**
