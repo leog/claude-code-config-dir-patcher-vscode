@@ -113,6 +113,29 @@ function listProfileDirs() {
     .sort();
 }
 
+// VS Code refuses to write user settings while settings.json is dirty or
+// invalid (CodeExpectedError, CLAUDE-EXTENSION-W/Y). That's the user's file to
+// fix, not a bug: say so and point at it instead of reporting it.
+async function updateUserSetting(config, key, value) {
+  try {
+    await config.update(key, value, vscode.ConfigurationTarget.Global);
+    return true;
+  } catch (error) {
+    if (!error || error.name !== "CodeExpectedError") {
+      throw error;
+    }
+    const open = "Open User Settings";
+    const choice = await vscode.window.showWarningMessage(
+      `Couldn't save the setting: ${error.message}`,
+      open
+    );
+    if (choice === open) {
+      await vscode.commands.executeCommand("workbench.action.openSettingsJson");
+    }
+    return false;
+  }
+}
+
 async function setActiveConfigDir(dir) {
   const config = vscode.workspace.getConfiguration("claudeCode");
   // Base the write on the user/profile-level value, not the merged effective
@@ -125,17 +148,16 @@ async function setActiveConfigDir(dir) {
   if (dir) {
     entries.push({ name: "CLAUDE_CONFIG_DIR", value: dir });
   }
-  await config.update(
-    "environmentVariables",
-    entries.length ? entries : undefined,
-    vscode.ConfigurationTarget.Global
-  );
+  if (!(await updateUserSetting(config, "environmentVariables", entries.length ? entries : undefined))) {
+    return false;
+  }
   // syncConfigDirEnv only ever sets the var, so clear it here when switching
   // back to the default profile; otherwise extension-side storage reads keep
   // resolving to the previously selected dir until the window reloads.
   if (!dir) {
     delete process.env.CLAUDE_CONFIG_DIR;
   }
+  return true;
 }
 
 // ponytail: capture copies on-disk credential/settings files only. Logins kept
@@ -241,7 +263,9 @@ async function switchProfile() {
     return;
   }
 
-  await setActiveConfigDir(dir);
+  if (!(await setActiveConfigDir(dir))) {
+    return;
+  }
   updateProfileStatusBar();
   captureAnalyticsEvent("profile.switched", {
     tags: { profile_action: action },
@@ -453,8 +477,9 @@ async function enableUsage() {
   if (choice !== "Show usage") {
     return;
   }
-  await getConfig().update("usage.enabled", true, vscode.ConfigurationTarget.Global);
-  await refreshUsage();
+  if (await updateUserSetting(getConfig(), "usage.enabled", true)) {
+    await refreshUsage();
+  }
 }
 
 function getExtensionEnvironment(context) {

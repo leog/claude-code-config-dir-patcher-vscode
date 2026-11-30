@@ -2,6 +2,13 @@
 
 All notable changes to this extension are documented here.
 
+## 0.3.2
+
+- Fix: when VS Code can't save a setting because the user `settings.json`
+  has unsaved changes or errors, the profile switcher and the usage-limits
+  toggle now show a warning with an **Open User Settings** button instead of
+  failing with an error (CLAUDE-EXTENSION-W, CLAUDE-EXTENSION-Y).
+
 ## 0.3.1
 
 - Fix: match the launch-env builder on Claude Code 2.1.332+. Upstream moved
