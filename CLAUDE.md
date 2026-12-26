@@ -54,9 +54,12 @@ present-but-unpatched-after-applying is a failure.
 npm run build          # esbuild -> dist/extension.js
 npm run check-upstream # verify patch vs latest 3 upstream builds (alias: verify-patch)
 npm run package        # build + vsce package -> .vsix
+npm run e2e            # package, then usage-limit auto-switch in an isolated VS Code with mocked accounts
 ```
 
-There is **no test suite**. Correctness is validated by `check-upstream-patchability.mjs`
+There is **no unit test suite**. `scripts/e2e-usage-switch.mjs` (`--suggest` leaves the window open to
+look at) is the only UI-level test; it fakes HOME and serves usage through the localhost-only
+`CLAUDE_PROFILES_E2E_USAGE_URL` hook in `extension.js`. Correctness is validated by `check-upstream-patchability.mjs`
 against real Marketplace builds. To check the locally installed build directly:
 ```bash
 node -e 'const{analyze,applyPatch}=require("./patch-core.js");const fs=require("fs");
