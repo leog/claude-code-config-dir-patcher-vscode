@@ -24,6 +24,13 @@ Pick **Show usage limits** in the switcher to see every profile's 5-hour and wee
 
 It's off until you turn it on. When enabled, the extension reads each profile's existing Claude login (macOS Keychain or `.credentials.json`) and sends it only to `api.anthropic.com` — the same request Claude Code's `/usage` makes — every 5 minutes. Logins are never refreshed, logged, or included in analytics. Turn it off with `claudeConfigDirPatcher.usage.enabled`.
 
+### Switching before you hit a limit
+
+When the active profile reaches 90% of its 5-hour or weekly limit, a notification offers to switch to the profile with the most room left. You'll get one notification each time a profile crosses the threshold. To change the threshold, or to switch automatically without being asked, pick **Limit alerts** in the switcher, or set:
+
+- `claudeConfigDirPatcher.usage.switchThreshold`: percentage from 50 to 100 (default 90)
+- `claudeConfigDirPatcher.usage.autoSwitch`: switch without asking (default off). You still choose when to reload the window.
+
 ## How it works
 
 Claude Code CLI supports `CLAUDE_CONFIG_DIR`, but Anthropic's VS Code extension only applies `claudeCode.environmentVariables` to the Claude processes it spawns, while its own storage helpers (auth, chat history, sessions) read `process.env.CLAUDE_CONFIG_DIR` directly. So VS Code profile settings alone don't fully isolate accounts — the chat panel still reads the default `~/.claude`.
@@ -51,7 +58,7 @@ The patch re-applies automatically after Claude Code updates. The switcher itsel
 
 ## Error analytics
 
-This extension can send redacted error reports to Sentry when patching, verification, restore, or startup auto-patching fails. It also sends a one-time `extension.installed` event on first activation to estimate install counts, and a `profile.switched` event when the switcher is used — recording only which action ran (switch, create, or capture), never profile names or directory paths. Analytics are sent only when all of these are true:
+This extension can send redacted error reports to Sentry when patching, verification, restore, or startup auto-patching fails. It also sends a one-time `extension.installed` event on first activation to estimate install counts, and a `profile.switched` event when the switcher is used or a usage-limit switch happens — recording only which action ran (switch, create, capture, suggested-switch, or auto-switch), never profile names or directory paths. Analytics are sent only when all of these are true:
 
 - VS Code telemetry is enabled.
 - `claudeConfigDirPatcher.analytics.enabled` is enabled.

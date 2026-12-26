@@ -211,7 +211,15 @@ async function switchProfile() {
   items.push(
     { label: "", kind: vscode.QuickPickItemKind.Separator },
     ...(usageEnabled
-      ? []
+      ? [
+          {
+            label: "$(bell) Limit alerts",
+            description: `At ${getConfig().get("usage.switchThreshold", 90)}%: ${
+              getConfig().get("usage.autoSwitch", false) ? "switch automatically" : "suggest a switch"
+            }`,
+            action: "limits",
+          },
+        ]
       : [
           {
             label: "$(graph) Show usage limits",
@@ -241,6 +249,10 @@ async function switchProfile() {
     await enableUsage();
     return;
   }
+  if (pick.action === "limits") {
+    await openLimitSettings();
+    return;
+  }
 
   let dir = pick.dir;
   let action = "switch";
@@ -263,6 +275,10 @@ async function switchProfile() {
     return;
   }
 
+  await activateProfile(dir, action);
+}
+
+async function activateProfile(dir, action, reason = "") {
   if (!(await setActiveConfigDir(dir))) {
     return;
   }
@@ -271,7 +287,7 @@ async function switchProfile() {
     tags: { profile_action: action },
   });
   await promptReload(
-    `Claude Code profile is now "${getProfileLabel(dir)}". Reload VS Code so Claude Code picks it up.`
+    `${reason}Claude Code profile is now "${getProfileLabel(dir)}". Reload VS Code so Claude Code picks it up.`
   );
 }
 
@@ -281,9 +297,8 @@ function updateProfileStatusBar() {
   }
   const dir = getActiveConfigDir();
   const usage = getUsage(dir);
-  const ok = usage && usage.state === "ok";
-  const fiveHour = ok ? percent(usage.fiveHour) : undefined;
-  const peak = ok ? Math.max(percent(usage.fiveHour) || 0, percent(usage.sevenDay) || 0) : 0;
+  const fiveHour = usage && usage.state === "ok" ? percent(usage.fiveHour) : undefined;
+  const peak = peakPercent(usage) || 0;
 
   profileStatusBarItem.text = `$(account) Claude: ${getProfileLabel(dir)}${
     fiveHour === undefined ? "" : ` · ${fiveHour}%`
@@ -310,7 +325,12 @@ function updateProfileStatusBar() {
 // behind Claude Code's /usage. The token is sent nowhere else and never logged.
 // ---------------------------------------------------------------------------
 
-const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
+// Test hook for scripts/e2e-usage-switch.mjs: points usage at a local mock and
+// skips the Keychain, so real logins never reach the mock.
+const E2E_USAGE_URL = /^http:\/\/127\.0\.0\.1:\d+\//.test(process.env.CLAUDE_PROFILES_E2E_USAGE_URL || "")
+  ? process.env.CLAUDE_PROFILES_E2E_USAGE_URL
+  : undefined;
+const USAGE_URL = E2E_USAGE_URL || "https://api.anthropic.com/api/oauth/usage";
 const USAGE_REFRESH_MS = 5 * 60 * 1000;
 const usageByDir = new Map();
 let usageRefresh;
@@ -338,7 +358,7 @@ function getKeychainService(dir) {
 }
 
 async function readOAuth(dir) {
-  if (process.platform === "darwin") {
+  if (process.platform === "darwin" && !E2E_USAGE_URL) {
     try {
       const { stdout } = await execFileAsync(
         "security",
@@ -411,9 +431,81 @@ function refreshUsage() {
     ).finally(() => {
       usageRefresh = undefined;
       updateProfileStatusBar();
+      void checkUsageLimit();
     });
   }
   return usageRefresh;
+}
+
+function peakPercent(usage) {
+  return usage && usage.state === "ok"
+    ? Math.max(percent(usage.fiveHour) || 0, percent(usage.sevenDay) || 0)
+    : undefined;
+}
+
+// Profile under the threshold with the most room left, or undefined.
+function pickSwitchTarget(activeDir, threshold) {
+  const active = usageKey(activeDir);
+  let best;
+  for (const dir of [undefined, ...listProfileDirs()]) {
+    const peak = peakPercent(usageByDir.get(usageKey(dir)));
+    if (usageKey(dir) !== active && peak !== undefined && peak < threshold && (!best || peak < best.peak)) {
+      best = { dir, peak };
+    }
+  }
+  return best;
+}
+
+// Offers (or makes) one switch each time the active profile crosses the
+// threshold; re-arms once it drops back under it or the profile changes.
+// ponytail: each open window checks on its own, so windows in different VS Code
+// profiles can land on the same spare account; coordinate via globalState if that bites.
+let limitAlertedFor;
+async function checkUsageLimit() {
+  const config = getConfig();
+  const threshold = config.get("usage.switchThreshold", 90);
+  const activeDir = getActiveConfigDir();
+  const key = usageKey(activeDir) || "";
+  const peak = peakPercent(usageByDir.get(usageKey(activeDir)));
+  if (peak === undefined || peak < threshold) {
+    if (limitAlertedFor === key) {
+      limitAlertedFor = undefined;
+    }
+    return;
+  }
+  if (limitAlertedFor === key) {
+    return;
+  }
+  const target = pickSwitchTarget(activeDir, threshold);
+  if (!target) {
+    return;
+  }
+  limitAlertedFor = key;
+  const reason = `"${getProfileLabel(activeDir)}" is at ${peak}% of its usage limit. `;
+  const next = `"${getProfileLabel(target.dir)}" (${target.peak}%)`;
+  if (config.get("usage.autoSwitch", false)) {
+    await activateProfile(target.dir, "auto-switch", `${reason}Switched to ${next}. `);
+    return;
+  }
+  const switchNow = `Switch to ${getProfileLabel(target.dir)}`;
+  const settings = "Threshold & Auto-Switch…";
+  const choice = await vscode.window.showWarningMessage(
+    `${reason}Switch to ${next}?`,
+    switchNow,
+    settings
+  );
+  if (choice === switchNow) {
+    await activateProfile(target.dir, "suggested-switch");
+  } else if (choice === settings) {
+    await openLimitSettings();
+  }
+}
+
+function openLimitSettings() {
+  return vscode.commands.executeCommand(
+    "workbench.action.openSettings",
+    "claudeConfigDirPatcher.usage"
+  );
 }
 
 function percent(window) {

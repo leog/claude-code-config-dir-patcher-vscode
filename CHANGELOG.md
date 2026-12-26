@@ -2,6 +2,15 @@
 
 All notable changes to this extension are documented here.
 
+## 0.4.0
+
+- New: usage-limit switching. When the active profile reaches a threshold
+  (default 90%) of its 5-hour or weekly limit, the extension offers to switch
+  to the profile with the most room left. Turn on
+  `claudeConfigDirPatcher.usage.autoSwitch` to switch without asking. Set the
+  threshold with `claudeConfigDirPatcher.usage.switchThreshold`, or from
+  **Limit alerts** in the switcher. Requires usage limits to be on.
+
 ## 0.3.2
 
 - Fix: when VS Code can't save a setting because the user `settings.json`

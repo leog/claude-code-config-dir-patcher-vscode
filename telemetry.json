@@ -95,7 +95,7 @@
   },
   "claudeConfigDirPatcher.profileSwitched": {
     "owner": "leog",
-    "comment": "Sent when the user switches, creates, or captures a profile via the switcher, when VS Code telemetry is enabled and this extension's analytics setting is enabled. Profile names and directory paths are never sent.",
+    "comment": "Sent when the user switches, creates, or captures a profile via the switcher, or a usage-limit switch happens, when VS Code telemetry is enabled and this extension's analytics setting is enabled. Profile names and directory paths are never sent.",
     "analytics_event": {
       "classification": "SystemMetaData",
       "purpose": "FeatureInsight",
@@ -105,7 +105,7 @@
     "profile_action": {
       "classification": "SystemMetaData",
       "purpose": "FeatureInsight",
-      "comment": "Which switcher action ran: switch, create, or capture. No profile name or path is included.",
+      "comment": "Which switcher action ran: switch, create, capture, suggested-switch (accepted a usage-limit suggestion), or auto-switch (switched automatically at the usage threshold). No profile name or path is included.",
       "endPoint": "Sentry"
     },
     "user": {
